@@ -19,6 +19,7 @@ const environment = {
   sentry_release: process.env.SENTRY_RELEASE,
   sentry_traces_sample_rate: process.env.SENTRY_TRACES_SAMPLE_RATE || 0.1,
   sentry_enable_debug_endpoint: process.env.SENTRY_ENABLE_DEBUG_ENDPOINT === '1',
+  app_version: process.env.APP_VERSION || 'dev',
   // Redis Configuration
   redis_url: process.env.REDIS_URL,
   // Cloudinary Configuration
