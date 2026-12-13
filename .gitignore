@@ -1,1 +1,28 @@
 .idea/
+
+# Ghi chú thiết kế cá nhân
+docs/superpowers/
+
+# Secret & env local
+.env
+.env.*
+!.env.example
+
+# Báo cáo quét bảo mật
+gitleaks-report.json
+
+# Terraform
+infra/terraform/.terraform/
+*.tfstate
+*.tfstate.*
+infra/terraform/terraform.tfvars
+
+# Ansible
+infra/ansible/tf_outputs.json
+infra/ansible/.secrets/
+
+# Coverage test
+coverage/
+
+# Thư mục làm việc của Claude
+.superpowers/

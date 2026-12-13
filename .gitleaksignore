@@ -1,0 +1,8 @@
+# Gitleaks baseline: findings already in git history that were handled.
+# Rule: a fingerprint may only be listed here AFTER the secret is rotated
+# (deleting the file does not help - the value stays in history forever).
+# History is NOT rewritten: this repo was shared with the team.
+
+# be/test.js - VNPay sandbox HASHSECRET hard-coded in a signing test script.
+# File deleted in devops/gcp-cicd. Rotated: 2026-12-08.
+497e0f40114ad77915344450a216b135d7a05e8d:be/test.js:generic-api-key:5

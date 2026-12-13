@@ -27,13 +27,7 @@ import paymentRouter from './routes/payment.js'
 import { connectRedis, disconnectRedis } from './config/redis.js';
 import cartRouter from './routes/cart.js';
 import Sentry from './instrument.js';
-
-Sentry.init({
-  dsn: environment.sentry_dsn,
-  enabled: Boolean(environment.sentry_dsn),
-  environment: environment.node_env,
-  tracesSampleRate: Number(environment.sentry_traces_sample_rate),
-});
+import { metricsMiddleware, metricsHandler } from './middleware/metrics.js';
 
 const app = express();
 const port = environment.port;
@@ -69,6 +63,7 @@ const swaggerDocument = loadSwaggerSpec();
 
 // Middlewares
 app.use(morgan('combined')); // Thêm middleware morgan để log HTTP requests
+app.use(metricsMiddleware);
 app.use(express.json()); // Thêm middleware để parse JSON request body
 app.use(express.urlencoded({ extended: true })); // Thêm middleware để parse URL-encoded request body
 app.use(corsMiddleware); // Thêm middleware CORS tùy chỉnh
@@ -95,8 +90,10 @@ app.get('/api-docs.json', (req, res) => {
 
 // Health check endpoint
 app.get('/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date().toISOString() });
+  res.json({ status: 'OK', version: environment.app_version, timestamp: new Date().toISOString() });
 });
+
+app.get('/metrics', metricsHandler);
 
 app.get('/health/elasticsearch', async (req, res) => {
   try {

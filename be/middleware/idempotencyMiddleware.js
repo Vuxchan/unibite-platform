@@ -2,7 +2,7 @@ import { getRedisClient } from "../config/redis.js";
 import logger from "../utils/logger.js";
 import { errorResponse, successResponse } from '../utils/responseHandler.js';
 
-export const idempotencyMiddleware = async (req, res, next) => {
+export const createIdempotencyMiddleware = ({ getClient }) => async (req, res, next) => {
     const key = req.headers["idempotency-key"];
 
     if (!key) return next();
@@ -14,7 +14,7 @@ export const idempotencyMiddleware = async (req, res, next) => {
     const redisKey = `idem:${req.user.id}:${key}`;
 
     try {
-        const client = getRedisClient();
+        const client = getClient();
 
         const existing = await client.get(redisKey);
 
@@ -47,3 +47,5 @@ export const idempotencyMiddleware = async (req, res, next) => {
         next();   
     }
 };
+
+export const idempotencyMiddleware = createIdempotencyMiddleware({ getClient: getRedisClient });
