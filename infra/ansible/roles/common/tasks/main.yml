@@ -1,0 +1,104 @@
+---
+# Pre-create the docker system group so the deploy user can join it before the docker role runs
+- name: Ensure docker group exists on app hosts
+  ansible.builtin.group:
+    name: docker
+    state: present
+    system: true
+  when: "'app' in group_names"
+
+# Deploy user has no sudo privileges; access is scoped to Docker and /opt/unibite
+- name: Create deploy user on app hosts
+  ansible.builtin.user:
+    name: deploy
+    shell: /bin/bash
+    groups: docker
+    append: true
+    create_home: true
+    state: present
+  when: "'app' in group_names"
+
+- name: Configure Jenkins SSH authorized key for deploy user
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ deploy_authorized_key }}"
+    state: present
+  when:
+    - "'app' in group_names"
+    - deploy_authorized_key is defined
+
+# Use 01- prefix because OpenSSH applies first-match-wins across sshd_config.d/*.conf
+- name: Harden SSH daemon configuration
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/01-unibite-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin no
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload ssh
+
+- name: Install unattended-upgrades for automatic security patches
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Enable automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+# Required by Elasticsearch (app VMs) and SonarQube (ci VM)
+- name: Set vm.max_map_count for Elasticsearch and SonarQube
+  ansible.posix.sysctl:
+    name: vm.max_map_count
+    value: "262144"
+    sysctl_file: /etc/sysctl.d/99-unibite.conf
+    state: present
+    reload: true
+
+# Swap 2 GB on app VMs (e2-medium has 4 GB RAM while running Elasticsearch)
+- name: Allocate 2 GB swapfile on app hosts
+  ansible.builtin.command: fallocate -l 2G /swapfile
+  args:
+    creates: /swapfile
+  register: swapfile_created
+  when: "'app' in group_names"
+
+- name: Set secure permissions on swapfile
+  ansible.builtin.file:
+    path: /swapfile
+    owner: root
+    group: root
+    mode: "0600"
+  when: "'app' in group_names"
+
+- name: Format swapfile
+  ansible.builtin.command: mkswap /swapfile
+  when:
+    - "'app' in group_names"
+    - swapfile_created.changed
+
+- name: Enable swapfile
+  ansible.builtin.command: swapon /swapfile
+  when:
+    - "'app' in group_names"
+    - ansible_facts['swaptotal_mb'] == 0
+
+- name: Persist swapfile in /etc/fstab
+  ansible.posix.mount:
+    path: none
+    src: /swapfile
+    fstype: swap
+    opts: sw
+    state: present
+  when: "'app' in group_names"
