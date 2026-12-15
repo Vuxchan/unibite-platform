@@ -76,9 +76,12 @@ pipeline {
           steps {
             script { env.LAST_STAGE = env.STAGE_NAME }
             // Whole history, not just the diff: a secret removed in a later commit is still leaked.
+            // Only history reachable from this build's commit: the checkout fetches every branch and
+            // gitleaks' default (--all) would fail main for a secret that lives only on another branch.
             // Runs as the jenkins uid so git does not refuse the repo ("dubious ownership").
             sh '''docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.1 \
-                    git /repo --redact --no-banner --exit-code 1 --gitleaks-ignore-path /repo/.gitleaksignore'''
+                    git /repo --redact --no-banner --exit-code 1 --gitleaks-ignore-path /repo/.gitleaksignore \
+                    "--log-opts=--full-history HEAD"'''
           }
         }
 
