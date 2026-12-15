@@ -1,0 +1,89 @@
+---
+- name: Install prerequisites for HTTPS apt repositories
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure /etc/apt/keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Docker official GPG key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/debian/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+# Scope Docker's GPG key strictly to this repository instead of trusting it globally
+- name: Add Docker official APT repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types:
+      - deb
+    uris: https://download.docker.com/linux/debian
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components:
+      - stable
+    signed_by: /etc/apt/keyrings/docker.asc
+    state: present
+
+- name: Install Docker Engine and Compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+
+- name: Ensure Docker service is enabled and running
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true
+
+# Configure Artifact Registry credential helper declaratively instead of running
+# `gcloud auth configure-docker`, which is not idempotent
+- name: Ensure /home/deploy/.docker directory exists on app hosts
+  ansible.builtin.file:
+    path: /home/deploy/.docker
+    state: directory
+    owner: deploy
+    group: deploy
+    mode: "0700"
+  when: "'app' in group_names"
+  tags:
+    - registry_auth
+
+- name: Configure Artifact Registry credHelper for deploy user
+  ansible.builtin.copy:
+    dest: /home/deploy/.docker/config.json
+    owner: deploy
+    group: deploy
+    mode: "0600"
+    content: |
+      {
+        "credHelpers": {
+          "{{ registry_host }}": "gcloud"
+        }
+      }
+  when: "'app' in group_names"
+  tags:
+    - registry_auth
+
+- name: Expose the gcloud Docker credential helper on PATH
+  ansible.builtin.file:
+    src: /usr/lib/google-cloud-sdk/bin/docker-credential-gcloud
+    dest: /usr/local/bin/docker-credential-gcloud
+    state: link

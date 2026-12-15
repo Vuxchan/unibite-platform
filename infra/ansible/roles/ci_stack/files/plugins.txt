@@ -1,0 +1,9 @@
+# Minimal plugin set; dependencies are resolved by jenkins-plugin-cli.
+# Unpinned = latest compatible with the installed core at install time.
+workflow-aggregator
+workflow-multibranch
+git
+sonar
+credentials-binding
+timestamper
+ws-cleanup

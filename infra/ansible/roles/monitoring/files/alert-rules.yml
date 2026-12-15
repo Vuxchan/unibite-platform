@@ -1,0 +1,63 @@
+groups:
+  - name: unibite
+    rules:
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} target {{ $labels.instance }} down on {{ $labels.env }}"
+
+      - alert: EndpointDown
+        expr: probe_success == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Public health probe failing on {{ $labels.env }}"
+
+      # Aggregate by env only so high-cardinality labels (route, method, status) do not leak into the alert.
+      # When traffic is zero, 0/0 evaluates to NaN and the > 0.05 comparison returns empty (does not fire).
+      - alert: HighErrorRate
+        expr: |
+          sum by (env) (rate(http_request_duration_seconds_count{status=~"5.."}[5m]))
+            /
+          sum by (env) (rate(http_request_duration_seconds_count[5m]))
+            > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx ratio above 5% on {{ $labels.env }}"
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, env) (rate(http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 request latency above 1s on {{ $labels.env }}"
+
+      - alert: DiskAlmostFull
+        expr: |
+          (1 - node_filesystem_avail_bytes{mountpoint="/", fstype!="rootfs"}
+            / node_filesystem_size_bytes{mountpoint="/", fstype!="rootfs"}) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root disk usage above 85% on {{ $labels.instance }} ({{ $labels.env }})"
+
+      - alert: HighMemory
+        expr: |
+          (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory usage above 90% on {{ $labels.instance }} ({{ $labels.env }})"

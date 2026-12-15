@@ -1,0 +1,57 @@
+# promtool test rules alert-rules.test.yml   (unit tests for alert-rules.yml)
+rule_files: [alert-rules.yml]
+evaluation_interval: 1m
+
+tests:
+  # 10% of requests fail with 5xx for 6 minutes -> HighErrorRate fires for staging only.
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{job="app",env="staging",method="GET",route="/api/foods/",status="500"}'
+        values: '0+6x10'
+      - series: 'http_request_duration_seconds_count{job="app",env="staging",method="GET",route="/api/foods/",status="200"}'
+        values: '0+54x10'
+      - series: 'http_request_duration_seconds_count{job="app",env="prod",method="GET",route="/api/foods/",status="200"}'
+        values: '0+60x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: critical, env: staging }
+            exp_annotations: { summary: "5xx ratio above 5% on staging" }
+
+  # No traffic at all -> 0/0 is NaN -> must NOT fire.
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{job="app",env="prod",method="GET",route="/",status="200"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  # Probe fails for 1 minute -> not yet; still failing after 2+ minutes -> EndpointDown.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox",env="prod",instance="https://api.example/health"}'
+        values: '1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: EndpointDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: EndpointDown
+        exp_alerts:
+          - exp_labels: { severity: critical, env: prod, job: blackbox, instance: "https://api.example/health" }
+            exp_annotations: { summary: "Public health probe failing on prod" }
+
+  # A scrape target is down for 3 minutes -> TargetDown keeps the target identity.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="app",env="staging",instance="10.10.0.20:8080"}'
+        values: '0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: { severity: critical, env: staging, job: app, instance: "10.10.0.20:8080" }
+            exp_annotations: { summary: "app target 10.10.0.20:8080 down on staging" }

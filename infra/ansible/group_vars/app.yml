@@ -1,0 +1,5 @@
+---
+unibite_dir: /opt/unibite
+fqdn: "{{ tf[env ~ '_fqdn'].value }}"
+secret_name: "unibite-{{ env }}-env"
+certbot_email: ""   # optional: set to receive Let's Encrypt expiry mail (not committed if personal)

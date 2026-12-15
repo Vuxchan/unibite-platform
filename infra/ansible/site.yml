@@ -1,0 +1,27 @@
+# Base layer for every VM. App and CI stacks are added in later tasks.
+- name: Base configuration
+  hosts: all
+  become: true
+  roles:
+    - role: common
+      tags: [base]
+    - role: docker
+      tags: [base]
+    - role: node_exporter
+      tags: [base]
+
+- name: Configure CI stack on ci hosts
+  hosts: ci
+  become: true
+  roles:
+    - role: ci_stack
+      tags: [ci]
+    - role: monitoring
+      tags: [monitoring]
+
+- name: Configure application stack on app hosts
+  hosts: app
+  become: true
+  roles:
+    - role: app_stack
+      tags: [app]

@@ -1,0 +1,2 @@
+env: prod
+internal_ip: 10.10.0.30

@@ -1,0 +1,75 @@
+---
+- name: Require the Discord webhook URL in the operator's environment
+  ansible.builtin.assert:
+    that: discord_webhook_url | length > 0
+    fail_msg: "export DISCORD_WEBHOOK_URL=... before running this play"
+    quiet: true
+
+- name: Create monitoring directories
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: ["", grafana, grafana/provisioning, grafana/provisioning/datasources, grafana/provisioning/dashboards, grafana/dashboards]
+
+- name: Render compose and Prometheus config
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ monitoring_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [compose.yml, prometheus.yml]
+  notify: Reload prometheus
+
+- name: Install alert rules
+  ansible.builtin.copy:
+    src: alert-rules.yml
+    dest: "{{ monitoring_dir }}/alert-rules.yml"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: docker run --rm -v %s:/r.yml:ro --entrypoint promtool prom/prometheus:v3.17.0 check rules /r.yml
+  notify: Reload prometheus
+
+# Contains the Discord URL: readable only by the container user (nobody, 65534).
+- name: Render Alertmanager config
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ monitoring_dir }}/alertmanager.yml"
+    owner: "65534"
+    group: "65534"
+    mode: "0600"
+  no_log: true
+  notify: Restart alertmanager
+
+- name: Install blackbox config and Grafana provisioning
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: blackbox.yml, dest: blackbox.yml }
+    - { src: grafana/provisioning/datasources/prometheus.yml, dest: grafana/provisioning/datasources/prometheus.yml }
+    - { src: grafana/provisioning/dashboards/unibite.yml, dest: grafana/provisioning/dashboards/unibite.yml }
+    - { src: grafana/dashboards/unibite-red.json, dest: grafana/dashboards/unibite-red.json }
+    - { src: grafana/dashboards/node.json, dest: grafana/dashboards/node.json }
+  notify: Restart blackbox and grafana
+
+- name: Write Grafana admin password
+  ansible.builtin.copy:
+    dest: "{{ monitoring_dir }}/grafana.env"
+    owner: root
+    group: root
+    mode: "0600"
+    content: "GF_SECURITY_ADMIN_PASSWORD={{ lookup('password', playbook_dir ~ '/.secrets/grafana-admin length=24 chars=ascii_letters,digits') }}\n"
+  no_log: true
+
+- name: Start monitoring stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ monitoring_dir }}"
+    state: present

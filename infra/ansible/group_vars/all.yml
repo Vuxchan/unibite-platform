@@ -1,0 +1,7 @@
+# Terraform outputs (IPs, FQDNs, registry URL), refreshed with:
+#   terraform -chdir=../terraform output -json > tf_outputs.json
+# Read lazily: only tasks that use `tf` need the file.
+tf: "{{ lookup('file', playbook_dir ~ '/tf_outputs.json') | from_json }}"
+
+registry_host: asia-southeast1-docker.pkg.dev
+node_exporter_version: "1.13.1"

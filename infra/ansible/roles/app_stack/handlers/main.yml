@@ -1,0 +1,4 @@
+---
+- name: Reload nginx
+  ansible.builtin.command:
+    cmd: "docker compose -f {{ unibite_dir }}/compose.yml exec -T nginx nginx -s reload"
