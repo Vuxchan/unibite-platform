@@ -1,5 +1,3 @@
-# mongodb@5.9.2 (via mongoose 7) — SRV validation can redirect DB traffic outside the expected domain.
-# Fix only in driver 7.8 → requires mongoose 9 (2 major versions, breaking changes) — out of scope.
-# Compensating control (Task 8): use a standard mongodb:// connection string, not mongodb+srv://,
-# so the SRV lookup this CVE abuses never runs.
-CVE-2026-126837 exp:2026-12-15
+# Compensating control APPLIED 2026-12-15: both envs use a non-SRV mongodb:// DATABASE_URL.
+# Re-review by the expiry date: upgrade to mongoose 9 or re-justify.
+CVE-2026-126837 exp:2026-12-20  

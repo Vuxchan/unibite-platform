@@ -1,0 +1,68 @@
+// Manual rollback job (Jenkins job "unibite-rollback", pipeline from SCM, this file).
+// Used when the problem is NOT caught by deploy.sh's health check (e.g. silent 5xx spotted by
+// the HighErrorRate alert): roll the env back to its previous release, or to an explicit SHA.
+
+def notify(String msg) {
+  withCredentials([string(credentialsId: 'discord-webhook', variable: 'HOOK')]) {
+    withEnv(["MSG=${msg}"]) {
+      sh '''python3 -c 'import json, os; print(json.dumps({"content": os.environ["MSG"][:1900]}))' \
+            | curl -fsS -H 'Content-Type: application/json' -d @- "$HOOK" >/dev/null || true'''
+    }
+  }
+}
+
+pipeline {
+  agent any
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    skipDefaultCheckout()            // nothing to build: only an image ref crosses to the target VM
+  }
+  parameters {
+    choice(name: 'ENV', choices: ['staging', 'prod'], description: 'Environment to roll back')
+    string(name: 'IMAGE_TAG', defaultValue: '', description: '7-char git SHA to deploy; empty = previous release')
+  }
+  environment {
+    REGISTRY = "asia-southeast1-docker.pkg.dev/${env.GCP_PROJECT}/unibite"
+  }
+
+  stages {
+    stage('Rollback') {
+      steps {
+        script {
+          // The parameter ends up on a remote command line: validate it at the trust boundary.
+          if (params.IMAGE_TAG && !(params.IMAGE_TAG ==~ /^[0-9a-f]{7}$/)) {
+            error("IMAGE_TAG must be a 7-character lowercase git SHA, got '${params.IMAGE_TAG}'")
+          }
+          def host = params.ENV == 'prod' ? '10.10.0.30' : '10.10.0.20'
+          def target = params.IMAGE_TAG ? "${env.REGISTRY}/backend:${params.IMAGE_TAG}" : ''
+          int rc = sh(returnStatus: true, script: """
+            ssh -o BatchMode=yes deploy@${host} \
+              'BUILD_USER=jenkins:${env.JOB_NAME}#${env.BUILD_NUMBER} /opt/unibite/rollback.sh ${target}'
+          """)
+          if (rc == 1) error("rollback target failed its health check; ${params.ENV} kept the image it was running")
+          if (rc != 0) error("rollback failed (exit ${rc}): no previous release, or ${params.ENV} is unhealthy")
+        }
+      }
+    }
+
+    stage('Smoke') {
+      steps {
+        script {
+          def url = params.ENV == 'prod' ? env.PROD_URL : env.STAGING_URL
+          env.LIVE = sh(returnStdout: true, script: """
+            curl -fsS --retry 5 --retry-delay 3 --retry-all-errors ${url}/health \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])'
+          """).trim()
+          if (params.IMAGE_TAG && env.LIVE != params.IMAGE_TAG) error("live version ${env.LIVE} != requested ${params.IMAGE_TAG}")
+          sh "curl -fsS -o /dev/null --retry 3 --retry-delay 3 ${url}/api/foods"
+        }
+      }
+    }
+  }
+
+  post {
+    success { notify("↩️ ROLLBACK ${params.ENV}: now serving ${env.LIVE} (${env.BUILD_URL})") }
+    failure { notify("❌ ROLLBACK ${params.ENV} failed. ${env.BUILD_URL}") }
+  }
+}
