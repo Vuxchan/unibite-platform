@@ -1,0 +1,174 @@
+---
+# 1. Persist /run/unibite across reboots (/run is tmpfs and deploy cannot create dirs in it)
+- name: Configure tmpfiles.d entry for /run/unibite
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/unibite.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      d /run/unibite 0700 deploy deploy -
+  register: unibite_tmpfiles
+
+- name: Create /run/unibite via systemd-tmpfiles
+  ansible.builtin.command:
+    cmd: systemd-tmpfiles --create /etc/tmpfiles.d/unibite.conf
+  when: unibite_tmpfiles.changed
+
+# 2. Create required directories
+- name: Create application stack and certbot directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ unibite_dir }}", owner: root, group: root, mode: "0755" }
+    - { path: "{{ unibite_dir }}/state", owner: deploy, group: deploy, mode: "0755" }
+    - { path: "{{ unibite_dir }}/nginx", owner: root, group: root, mode: "0755" }
+    - { path: /var/www/certbot, owner: root, group: root, mode: "0755" }
+
+# 3. Render compose.yml (root-owned; deploy only needs read access)
+- name: Render Docker Compose file
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ unibite_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# 4. Set INTERNAL_IP in .env without overwriting APP_IMAGE/APP_VERSION managed by deploy.sh
+- name: Ensure INTERNAL_IP is set in .env
+  ansible.builtin.lineinfile:
+    path: "{{ unibite_dir }}/.env"
+    regexp: '^INTERNAL_IP='
+    line: "INTERNAL_IP={{ internal_ip }}"
+    create: true
+    owner: deploy
+    group: deploy
+    mode: "0644"
+
+# 5. Store Secret Manager secret name for this environment
+- name: Write secret_name file
+  ansible.builtin.copy:
+    dest: "{{ unibite_dir }}/secret_name"
+    owner: root
+    group: root
+    mode: "0644"
+    content: "{{ secret_name }}\n"
+
+# 6. Generate and deploy Elasticsearch password file
+# Owned by deploy (0600) because docker compose loads all project env_files when deploy.sh runs
+- name: Write Elasticsearch environment file
+  ansible.builtin.copy:
+    dest: "{{ unibite_dir }}/es.env"
+    owner: deploy
+    group: deploy
+    mode: "0600"
+    content: "ELASTIC_PASSWORD={{ lookup('password', playbook_dir ~ '/.secrets/es-' ~ env ~ ' length=32 chars=ascii_letters,digits') }}\n"
+  no_log: true
+
+# 7. Install deploy and rollback scripts (root-owned so deploy can execute but not modify them)
+- name: Install deploy and rollback scripts
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ unibite_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - deploy.sh
+    - rollback.sh
+
+# 8. Authorize Jenkins SSH public key for deploy user (available after ci_stack runs)
+- name: Authorize Jenkins SSH key for deploy user
+  ansible.posix.authorized_key:
+    user: deploy
+    key: "{{ hostvars['unibite-ci'].jenkins_pubkey }}"
+    state: present
+  when: hostvars['unibite-ci'].jenkins_pubkey is defined
+
+# 9. Check whether TLS certificate already exists
+- name: Check if Let's Encrypt certificate exists
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ fqdn }}/fullchain.pem"
+  register: cert
+
+# 10. Render Nginx configuration (HTTP-only before cert issuance, TLS after)
+- name: Render Nginx site configuration
+  ansible.builtin.template:
+    src: "{{ 'nginx-tls' if cert.stat.exists else 'nginx-http' }}.conf.j2"
+    dest: "{{ unibite_dir }}/nginx/default.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+- name: Render Nginx shared proxy configuration
+  ansible.builtin.template:
+    src: proxy.inc.j2
+    dest: "{{ unibite_dir }}/nginx/proxy.inc"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload nginx
+
+# 11. Start infrastructure services only (app container lifecycle is managed by deploy.sh)
+- name: Start nginx, redis, and elasticsearch services
+  community.docker.docker_compose_v2:
+    project_src: "{{ unibite_dir }}"
+    services:
+      - nginx
+      - redis
+      - elasticsearch
+    state: present
+
+- name: Flush handlers before running certbot
+  ansible.builtin.meta: flush_handlers
+
+# 12. Install certbot and request certificate via ACME HTTP-01 webroot
+- name: Install certbot
+  ansible.builtin.apt:
+    name: certbot
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Obtain Let's Encrypt TLS certificate
+  ansible.builtin.command:
+    cmd: >-
+      certbot certonly --webroot
+      -w /var/www/certbot
+      -d {{ fqdn }}
+      --non-interactive
+      --agree-tos
+      --register-unsafely-without-email
+    creates: "/etc/letsencrypt/live/{{ fqdn }}/fullchain.pem"
+
+# 13. Switch Nginx to TLS configuration once certificate is present
+- name: Re-check Let's Encrypt certificate after certbot
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ fqdn }}/fullchain.pem"
+  register: cert_after
+
+- name: Render Nginx TLS configuration
+  ansible.builtin.template:
+    src: nginx-tls.conf.j2
+    dest: "{{ unibite_dir }}/nginx/default.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: cert_after.stat.exists
+  notify: Reload nginx
+
+# 14. Configure certbot deploy hook to reload Nginx after certificate renewal
+- name: Install certbot renewal deploy hook for Nginx reload
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+    owner: root
+    group: root
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      docker compose -f {{ unibite_dir }}/compose.yml exec -T nginx nginx -s reload

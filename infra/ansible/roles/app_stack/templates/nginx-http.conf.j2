@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+# Bootstrap config (no certificate yet): serve the ACME challenge so certbot can issue one.
+server {
+    listen 80;
+    server_name {{ fqdn }};
+
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location = /metrics { return 404; }
+
+    location / {
+        include /etc/nginx/conf.d/proxy.inc;
+    }
+}

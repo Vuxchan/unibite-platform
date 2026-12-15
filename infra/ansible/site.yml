@@ -9,3 +9,10 @@
       tags: [base]
     - role: node_exporter
       tags: [base]
+
+- name: Configure application stack on app hosts
+  hosts: app
+  become: true
+  roles:
+    - role: app_stack
+      tags: [app]

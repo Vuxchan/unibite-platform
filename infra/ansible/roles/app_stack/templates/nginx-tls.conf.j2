@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+server {
+    listen 80;
+    server_name {{ fqdn }};
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }   # renewals keep using HTTP-01
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name {{ fqdn }};
+
+    ssl_certificate     /etc/letsencrypt/live/{{ fqdn }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ fqdn }}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Metrics are scraped internally on INTERNAL_IP:8080 by Prometheus; never via the public edge.
+    location = /metrics { return 404; }
+
+    location / {
+        include /etc/nginx/conf.d/proxy.inc;
+    }
+}
