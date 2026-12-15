@@ -8,7 +8,7 @@ import Food from "../models/Food.js";
 export const getRoot = async () => {
   try {
     logger.info("Service: Getting root categories");
-    const categories = await Category.find({ parentId: null }).sort({ name: "alphabetical" });
+    const categories = await Category.find({ parentId: null }).sort({ name: 1 });
     return categories.map((c) => c.getFormattedData?.() || c);
   } catch (error) {
     logger.error("Service: Error getting root categories", error);
