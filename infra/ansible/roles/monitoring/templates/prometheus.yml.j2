@@ -1,0 +1,41 @@
+# {{ ansible_managed }}
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files: [/etc/prometheus/alert-rules.yml]
+
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  # Host metrics from node_exporter (bound to each VM's internal IP, Task 6).
+  - job_name: node
+    static_configs:
+{% for h in groups['all'] %}
+      - targets: ["{{ hostvars[h].internal_ip }}:9100"]
+        labels: { env: "{{ hostvars[h].env | default('ci') }}" }
+{% endfor %}
+
+  # Application RED metrics; the app publishes 8080 on the internal IP only (Task 7).
+  - job_name: app
+    static_configs:
+{% for h in groups['app'] %}
+      - targets: ["{{ hostvars[h].internal_ip }}:8080"]
+        labels: { env: "{{ hostvars[h].env }}" }
+{% endfor %}
+
+  # Outside-in check through the public edge (DNS + TLS + nginx + app).
+  - job_name: blackbox
+    metrics_path: /probe
+    params: { module: [http_health] }
+    static_configs:
+{% for h in groups['app'] %}
+      - targets: ["https://{{ tf[hostvars[h].env ~ '_fqdn'].value }}/health"]
+        labels: { env: "{{ hostvars[h].env }}" }
+{% endfor %}
+    relabel_configs:
+      - { source_labels: [__address__], target_label: __param_target }
+      - { source_labels: [__param_target], target_label: instance }
+      - { target_label: __address__, replacement: "blackbox:9115" }

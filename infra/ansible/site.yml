@@ -16,6 +16,8 @@
   roles:
     - role: ci_stack
       tags: [ci]
+    - role: monitoring
+      tags: [monitoring]
 
 - name: Configure application stack on app hosts
   hosts: app

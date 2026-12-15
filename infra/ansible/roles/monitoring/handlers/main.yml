@@ -1,0 +1,9 @@
+---
+- name: Reload prometheus
+  ansible.builtin.command: docker compose -f {{ monitoring_dir }}/compose.yml exec -T prometheus wget -qO- --post-data= http://localhost:9090/-/reload
+
+- name: Restart alertmanager
+  ansible.builtin.command: docker compose -f {{ monitoring_dir }}/compose.yml restart alertmanager
+
+- name: Restart blackbox and grafana
+  ansible.builtin.command: docker compose -f {{ monitoring_dir }}/compose.yml restart blackbox grafana

@@ -6,3 +6,6 @@ plugin_manager_sha256: "791f4b82363b6ee5686c180cb203237b4452d25154102caa3c960d66
 sonar_dir: /opt/sonarqube
 # Deploy targets Jenkins SSHes into (internal IPs only).
 deploy_targets: ["10.10.0.20", "10.10.0.30"]
+monitoring_dir: /opt/monitoring
+# Exported in the operator's shell before running the play; never committed.
+discord_webhook_url: "{{ lookup('env', 'DISCORD_WEBHOOK_URL') }}"

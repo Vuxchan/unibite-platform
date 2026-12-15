@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+route:
+  receiver: discord
+  group_by: [alertname, env]   # one message per problem per environment, not per target
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url: "{{ discord_webhook_url }}"
+        send_resolved: true
+
+inhibit_rules:
+  # If the endpoint is down, error-rate/latency alerts for the same env are noise.
+  - source_matchers: [alertname="EndpointDown"]
+    target_matchers: [alertname=~"HighErrorRate|HighLatencyP95"]
+    equal: [env]
