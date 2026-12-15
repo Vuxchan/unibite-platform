@@ -99,10 +99,13 @@ pipeline {
             withSonarQubeEnv('sonarqube') {
               // Scanner joins the Sonar compose network (UI is bound to loopback only).
               // Whole repo mounted so SCM blame works and "new code" is computed correctly.
+              // Working dir inside the workspace: the image's /tmp/.scannerwork belongs to its own
+              // user (not the jenkins uid), and waitForQualityGate reads report-task.txt from here.
               sh '''docker run --rm -u "$(id -u):$(id -g)" --network sonarqube_default \
                       -e SONAR_TOKEN="$SONAR_AUTH_TOKEN" -e SONAR_USER_HOME=/tmp/.sonar \
                       -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:12.5 \
-                      -Dsonar.host.url=http://sonarqube:9000 -Dsonar.projectBaseDir=/usr/src/be'''
+                      -Dsonar.host.url=http://sonarqube:9000 -Dsonar.projectBaseDir=/usr/src/be \
+                      -Dsonar.working.directory=/usr/src/be/.scannerwork'''
             }
           }
         }
