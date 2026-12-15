@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import { Link, router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import React, { useState } from "react";
@@ -69,7 +70,7 @@ export default function SignInScreen() {
     if (Object.keys(newErrors).length === 0) {
       try {
         const apiBase =
-          process.env.EXPO_PUBLIC_API_URL || "http://20.255.57.186:8080";
+          API_BASE_URL;
         console.log("Attempting login to", apiBase + "/api/auth/login");
 
         const res = await fetch(`${apiBase}/api/auth/login`, {

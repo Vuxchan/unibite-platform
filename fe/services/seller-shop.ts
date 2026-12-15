@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 export type SellerShop = {
   id: string;
   name: string;
@@ -63,7 +64,7 @@ type SellerTokens = {
   refreshToken: string;
 };
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || "http://20.255.57.186:8080";
+const API_BASE = API_BASE_URL;
 
 function getAuthHeaders(accessToken: string) {
   return {

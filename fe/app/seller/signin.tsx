@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import { Link, router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { useState } from "react";
@@ -18,7 +19,7 @@ import { Eye, EyeOff, KeyRound, Store, User } from "lucide-react-native";
 import { getMySellerShop } from "@/services/seller-shop";
 import { clearCachedUserProfile } from "@/services/user-profile";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL || "http://20.255.57.186:8080";
+const API_BASE = API_BASE_URL;
 const imgLogo = require("../../assets/images/logo.png");
 
 const SELLER_COLOR = "#9DBCF0";

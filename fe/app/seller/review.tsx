@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 /**
  * review.tsx – Màn hình Đánh giá (người bán)
  */
@@ -405,7 +406,7 @@ export default function ReviewListScreen() {
 
         // Lấy shopId từ my-shop
         const API_BASE =
-          process.env.EXPO_PUBLIC_API_URL ?? "http://20.255.57.186:8080";
+          API_BASE_URL;
         const shopRes = await fetch(`${API_BASE}/api/shops/my-shop`, {
           headers: {
             Accept: "application/json",

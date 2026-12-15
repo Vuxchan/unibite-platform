@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -22,7 +23,7 @@ import {
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 52) / 2;
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://20.255.57.186:8080";
+const API_URL = API_BASE_URL;
 
 const CATEGORIES = [
   { id: "all", label: "Tất cả", icon: "🍽️" },

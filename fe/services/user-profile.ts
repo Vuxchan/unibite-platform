@@ -1,8 +1,9 @@
+import { API_BASE_URL } from "@/constants/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { readAuthTokens } from "@/services/auth-session";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://20.255.57.186:8080";
+const API_BASE = API_BASE_URL;
 
 export const PROFILE_CACHE_KEY = "profile-cache-v1";
 

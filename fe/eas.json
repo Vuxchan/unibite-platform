@@ -20,14 +20,16 @@
       "environment": "preview",
       "env": {
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
-        "SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD": "true"
+        "SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD": "true",
+        "EXPO_PUBLIC_API_URL": "https://api-staging.34-142-234-217.sslip.io"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
         "SENTRY_DISABLE_AUTO_UPLOAD": "true",
-        "SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD": "true"
+        "SENTRY_DISABLE_NATIVE_DEBUG_UPLOAD": "true",
+        "EXPO_PUBLIC_API_URL": "https://api.34-124-173-27.sslip.io"
       }
     }
   },
