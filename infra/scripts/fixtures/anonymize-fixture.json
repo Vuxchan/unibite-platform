@@ -1,0 +1,145 @@
+{
+  "users": [
+    {
+      "_id": {
+        "$oid": "65a000000000000000000001"
+      },
+      "name": "Nguyen Van An",
+      "username": "nguyenvanan",
+      "phone": "0912345678",
+      "avatar": "https://res.cloudinary.com/demo/image/upload/an.jpg",
+      "password": "$2b$10$abcdefghijklmnopqrstuuREALHASHREALHASHREALHASHREALHA",
+      "role": "user",
+      "isActive": true,
+      "addresses": [
+        {
+          "_id": "65a0000000000000000000a1",
+          "title": "Nha",
+          "type": "home",
+          "address": "12 Ly Thuong Kiet, Q10, TP.HCM",
+          "latitude": 10.7721,
+          "longitude": 106.6579,
+          "isDefault": false
+        },
+        {
+          "_id": "65a0000000000000000000a2",
+          "title": "Truong",
+          "type": "school",
+          "address": "268 Ly Thuong Kiet, Q10, TP.HCM",
+          "latitude": 10.773,
+          "longitude": 106.66,
+          "isDefault": true
+        }
+      ],
+      "defaultDeliveryAddressId": "65a0000000000000000000a2"
+    },
+    {
+      "_id": {
+        "$oid": "65a000000000000000000002"
+      },
+      "name": "Tran Thi Binh",
+      "username": "tranthibinh_admin",
+      "password": "$2b$10$abcdefghijklmnopqrstuuADMINHASHADMINHASHADMINHASHADMI",
+      "role": "admin",
+      "isActive": true,
+      "addresses": [],
+      "defaultDeliveryAddressId": null
+    },
+    {
+      "_id": {
+        "$oid": "65a000000000000000000003"
+      },
+      "name": "Le Van Cuong",
+      "username": "levancuong",
+      "phone": "0987654321",
+      "avatar": null,
+      "password": "$2b$10$abcdefghijklmnopqrstuuSELLERHASHSELLERHASHSELLERHASH",
+      "role": "seller",
+      "isActive": true,
+      "addresses": null
+    }
+  ],
+  "orders": [
+    {
+      "_id": {
+        "$oid": "65b000000000000000000001"
+      },
+      "user": {
+        "$oid": "65a000000000000000000001"
+      },
+      "seller": {
+        "$oid": "65a000000000000000000003"
+      },
+      "items": [
+        {
+          "food": {
+            "$oid": "65c000000000000000000001"
+          },
+          "name": "Com tam",
+          "price": 35000,
+          "quantity": 1
+        }
+      ],
+      "totalPrice": 35000,
+      "status": "delivered",
+      "isPaid": true,
+      "deliveryAddress": "268 Ly Thuong Kiet, Q10, TP.HCM",
+      "phone": "0912345678",
+      "note": "Goi chi Lan 0912345678 khi toi cong sau KTX khu A",
+      "statusHistory": [
+        {
+          "status": "pending",
+          "updatedAt": {
+            "$date": "2026-11-01T03:00:00Z"
+          }
+        },
+        {
+          "status": "delivered",
+          "updatedAt": {
+            "$date": "2026-11-01T03:40:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "_id": {
+        "$oid": "65b000000000000000000002"
+      },
+      "user": {
+        "$oid": "65a000000000000000000001"
+      },
+      "seller": {
+        "$oid": "65a000000000000000000003"
+      },
+      "items": [
+        {
+          "food": {
+            "$oid": "65c000000000000000000002"
+          },
+          "name": "Tra sua",
+          "price": 25000,
+          "quantity": 2
+        }
+      ],
+      "totalPrice": 50000,
+      "status": "pending",
+      "isPaid": false,
+      "deliveryAddress": "12 Ly Thuong Kiet, Q10, TP.HCM",
+      "phone": "0912345678"
+    }
+  ],
+  "comments": [
+    {
+      "_id": {
+        "$oid": "65d000000000000000000001"
+      },
+      "postId": {
+        "$oid": "65c000000000000000000001"
+      },
+      "userId": {
+        "$oid": "65a000000000000000000001"
+      },
+      "content": "Com ngon, giao nhanh"
+    }
+  ]
+}
