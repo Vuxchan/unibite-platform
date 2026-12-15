@@ -1,0 +1,210 @@
+---
+# 1. Adoptium GPG key and APT repository (Temurin 21 JRE)
+- name: Download Adoptium GPG key
+  ansible.builtin.get_url:
+    url: https://packages.adoptium.net/artifactory/api/gpg/key/public
+    dest: /etc/apt/keyrings/adoptium.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Adoptium APT repository
+  ansible.builtin.deb822_repository:
+    name: adoptium
+    types:
+      - deb
+    uris: https://packages.adoptium.net/artifactory/deb
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components:
+      - main
+    signed_by: /etc/apt/keyrings/adoptium.asc
+    state: present
+
+# 2. Jenkins GPG key and flat APT repository (no components)
+- name: Download Jenkins GPG key
+  ansible.builtin.get_url:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+    dest: /etc/apt/keyrings/jenkins.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Add Jenkins APT repository
+  ansible.builtin.deb822_repository:
+    name: jenkins
+    types:
+      - deb
+    uris: https://pkg.jenkins.io/debian-stable
+    suites: binary/
+    signed_by: /etc/apt/keyrings/jenkins.asc
+    state: present
+
+# 3. Install Java and git before Jenkins because the jenkins package checks Java on startup
+- name: Install Temurin 21 JRE and git
+  ansible.builtin.apt:
+    name:
+      - temurin-21-jre
+      - git
+    state: present
+    update_cache: true
+
+- name: Install Jenkins
+  ansible.builtin.apt:
+    name: jenkins
+    state: present
+
+# 4. Add jenkins to docker group (requires service restart to take effect)
+- name: Add jenkins user to docker group
+  ansible.builtin.user:
+    name: jenkins
+    groups: docker
+    append: true
+  notify: Restart jenkins
+
+# 5. Install Jenkins plugins via Plugin Installation Manager (idempotent when plugins.txt is unchanged)
+- name: Download Jenkins Plugin Installation Manager JAR
+  ansible.builtin.get_url:
+    url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/{{ plugin_manager_version }}/jenkins-plugin-manager-{{ plugin_manager_version }}.jar"
+    dest: "/opt/jenkins-plugin-manager-{{ plugin_manager_version }}.jar"
+    checksum: "sha256:{{ plugin_manager_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Copy Jenkins plugins list
+  ansible.builtin.copy:
+    src: plugins.txt
+    dest: "{{ jenkins_home }}/plugins.txt"
+    owner: jenkins
+    group: jenkins
+    mode: "0644"
+  register: plugins_file
+
+- name: Install Jenkins plugins from plugins.txt
+  ansible.builtin.command:
+    cmd: >-
+      java -jar /opt/jenkins-plugin-manager-{{ plugin_manager_version }}.jar
+      --war /usr/share/java/jenkins.war
+      --plugin-download-directory {{ jenkins_home }}/plugins
+      --plugin-file {{ jenkins_home }}/plugins.txt
+  become_user: jenkins
+  when: plugins_file.changed
+  notify: Restart jenkins
+
+# 6. Configure Artifact Registry credential helper for jenkins user (CI VM has writer role)
+- name: Ensure jenkins .docker directory exists
+  ansible.builtin.file:
+    path: "{{ jenkins_home }}/.docker"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0700"
+  tags:
+    - registry_auth
+
+- name: Configure Artifact Registry credHelper for jenkins user
+  ansible.builtin.copy:
+    dest: "{{ jenkins_home }}/.docker/config.json"
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+    content: |
+      {
+        "credHelpers": {
+          "{{ registry_host }}": "gcloud"
+        }
+      }
+  tags:
+    - registry_auth
+
+# 7. Generate SSH keypair for jenkins (idempotent; preserves existing keypair)
+- name: Ensure jenkins .ssh directory exists
+  ansible.builtin.file:
+    path: "{{ jenkins_home }}/.ssh"
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: "0700"
+
+- name: Generate SSH ed25519 keypair for jenkins
+  community.crypto.openssh_keypair:
+    path: "{{ jenkins_home }}/.ssh/id_ed25519"
+    type: ed25519
+    owner: jenkins
+    group: jenkins
+    mode: "0600"
+
+# 8. Pin deploy target host keys inside VPC so Jenkins never needs StrictHostKeyChecking=no
+- name: Scan SSH ed25519 host keys of deploy targets
+  ansible.builtin.command:
+    cmd: "ssh-keyscan -t ed25519 {{ item }}"
+  loop: "{{ deploy_targets }}"
+  changed_when: false
+  register: deploy_host_keys
+
+- name: Populate jenkins known_hosts for deploy targets
+  ansible.builtin.known_hosts:
+    path: "{{ jenkins_home }}/.ssh/known_hosts"
+    name: "{{ item.item }}"
+    key: "{{ item.stdout }}"
+    state: present
+  become_user: jenkins
+  loop: "{{ deploy_host_keys.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# 9. Export jenkins public key as a host fact for app_stack (tagged always for --tags app runs)
+- name: Read jenkins SSH public key
+  ansible.builtin.slurp:
+    src: "{{ jenkins_home }}/.ssh/id_ed25519.pub"
+  register: jenkins_pubkey_raw
+  tags:
+    - always
+
+- name: Set jenkins_pubkey fact
+  ansible.builtin.set_fact:
+    jenkins_pubkey: "{{ jenkins_pubkey_raw.content | b64decode | trim }}"
+  tags:
+    - always
+
+# 10. Deploy self-hosted SonarQube + Postgres stack
+- name: Ensure SonarQube directory exists
+  ansible.builtin.file:
+    path: "{{ sonar_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write SonarQube database credentials file
+  ansible.builtin.copy:
+    dest: "{{ sonar_dir }}/db.env"
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      SONAR_JDBC_PASSWORD={{ sonar_db_password }}
+      POSTGRES_PASSWORD={{ sonar_db_password }}
+  vars:
+    sonar_db_password: "{{ lookup('password', playbook_dir ~ '/.secrets/sonar-db length=32 chars=ascii_letters,digits') }}"
+  no_log: true
+
+- name: Render SonarQube Docker Compose file
+  ansible.builtin.template:
+    src: sonarqube-compose.yml.j2
+    dest: "{{ sonar_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start SonarQube stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ sonar_dir }}"
+    state: present
+
+# 11. Ensure Jenkins service is enabled and running
+- name: Ensure Jenkins service is started and enabled
+  ansible.builtin.service:
+    name: jenkins
+    state: started
+    enabled: true

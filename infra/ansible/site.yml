@@ -10,6 +10,13 @@
     - role: node_exporter
       tags: [base]
 
+- name: Configure CI stack on ci hosts
+  hosts: ci
+  become: true
+  roles:
+    - role: ci_stack
+      tags: [ci]
+
 - name: Configure application stack on app hosts
   hosts: app
   become: true
