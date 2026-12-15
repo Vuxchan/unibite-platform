@@ -134,10 +134,6 @@ app.use(errorHandler);
 const startServer = async () => {
   try {
     // Kết nối MongoDB
-    if (!process.env.PAYMENT_PROVIDER_URL) {
-      throw new Error("PAYMENT_PROVIDER_URL is not set");
-    }
-
     await connectDB();
 
     // Kết nối redis
