@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import { AppBottomTabBar } from "@/components/app-bottom-tab-bar";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -19,7 +20,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://20.255.57.186:8080";
+const API_URL = API_BASE_URL;
 const DEFAULT_SHOP_ID = "69f628db4e1b85b5b8730673";
 const FALLBACK_IMAGE = require("@/assets/images/bun-bo-hue-detail-2.png");
 const SHOP_HERO_FALLBACK = require("@/assets/images/shop-hero-fallback.png");

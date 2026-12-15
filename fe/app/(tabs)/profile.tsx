@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import {
   View,
   Text,
@@ -35,7 +36,7 @@ import {
   UserProfile,
 } from "@/services/user-profile";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_URL ?? "http://20.255.57.186:8080";
+const API_BASE = API_BASE_URL;
 const AVATAR_FALLBACK = { uri: "https://cdn-icons-png.flaticon.com/512/149/149071.png" };
 
 type AvatarResponse = {

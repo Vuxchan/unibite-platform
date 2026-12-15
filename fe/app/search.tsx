@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppBottomTabBar } from "@/components/app-bottom-tab-bar";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -21,7 +22,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 52) / 2;
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://20.255.57.186:8080";
+const API_URL = API_BASE_URL;
 const PAGE_SIZE = 10;
 
 type SearchParams = {

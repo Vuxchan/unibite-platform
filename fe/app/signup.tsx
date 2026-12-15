@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "@/constants/api";
 import { Link, router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -89,7 +90,7 @@ export default function SignUpScreen() {
     if (Object.keys(newErrors).length === 0) {
       try {
         const apiBase =
-          process.env.EXPO_PUBLIC_API_URL || "http://20.255.57.186:8080";
+          API_BASE_URL;
         const res = await fetch(`${apiBase}/api/auth/register`, {
           method: "POST",
           headers: {
